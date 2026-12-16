@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Cache-Control" content="no-store, max-age=0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Casa Smart 3D Interattiva | SFERA Smart Systems</title>
+    <meta name="description" content="Esplora in prima persona la casa intelligente SFERA Smart Systems: sblocca la porta con impronta, smartphone o PIN, prova luci automatiche, tende motorizzate e Scena Film.">
+    <link rel="icon" type="image/png" href="https://pub-a92582c773094eecb29c572fa1712b3d.r2.dev/logo_blue.png">
+    <meta name="theme-color" content="#070C18">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        }
+    }
+    </script>
+    <style>
+        :root {
+            --bg-deep: #070C18;
+            --bg-card: rgba(11, 18, 32, 0.84);
+            --blue: #009DFF;
+            --blue-glow: #3AAEFF;
+            --gold: #C6A75E;
+            --green: #10E59B;
+            --border: rgba(255, 255, 255, 0.11);
+            --border-blue: rgba(58, 174, 255, 0.34);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+        html, body {
+            width: 100%; height: 100%; overflow: hidden;
+            background: var(--bg-deep); color: #fff;
+            font-family: 'Inter', system-ui, sans-serif;
+            touch-action: none; user-select: none;
+        }
+
+        #game-canvas-wrap {
+            position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1;
+        }
+        #game-canvas-wrap canvas { display: block; width: 100%; height: 100%; }
+
+        /* ── Crisp SFERA HUD Surfaces (Zero backdrop-filter over live WebGL canvas = 60 FPS!) ── */
+        .glass {
+            background: rgba(9, 16, 30, 0.90);
+            border: 1px solid rgba(58, 174, 255, 0.22);
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+        }
+
+        /* ── Top HUD Bar ── */
+        #hud-top {
+            position: fixed; top: max(14px, env(safe-area-inset-top)); left: 16px; right: 16px;
+            z-index: 20; display: flex; align-items: center; justify-content: space-between;
+            gap: 10px; pointer-events: none;
+        }
+        #hud-top > * { pointer-events: auto; }
+
+        .hud-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+        .back-pill {
+            display: inline-flex; align-items: center; gap: 8px;
+            padding: 8px 14px; border-radius: 999px; text-decoration: none;
+            color: rgba(255,255,255,0.88); font-size: 13px; font-weight: 600;
+            transition: border-color .2s, background .2s, transform .2s;
+        }
+        .back-pill:hover { border-color: var(--border-blue); background: rgba(15, 31, 61, 0.92); transform: translateY(-1px); }
+        .back-pill img { height: 20px; width: auto; }
+
+        .room-pill {
+            display: inline-flex; align-items: center; gap: 8px;
+            padding: 8px 14px; border-radius: 999px;
+            font-family: 'Poppins', sans-serif; font-size: 12.5px; font-weight: 600;
+            color: #fff; border-color: rgba(58,174,255,0.28);
+        }
+        .room-dot {
+            width: 8px; height: 8px; border-radius: 50%; background: var(--blue-glow);
+            box-shadow: 0 0 10px var(--blue-glow); animation: pulseDot 2s infinite;
+        }
+        @keyframes pulseDot { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.45;transform:scale(.82)} }
+
+        .hud-actions { display: flex; align-items: center; gap: 8px; }
+        .icon-btn {
+            height: 40px; padding: 0 13px; border-radius: 12px; cursor: pointer;
+            color: rgba(255,255,255,0.86); font-size: 12.5px; font-weight: 600;
+            display: inline-flex; align-items: center; gap: 7px;
+            transition: all .2s;
+        }
+        .icon-btn:hover { border-color: var(--border-blue); color: #fff; background: rgba(0,157,255,0.16); }
+        .icon-btn.active { border-color: var(--blue-glow); background: rgba(0,157,255,0.22); color: #fff; }
+        .icon-btn svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+        /* ── Tour Checklist (Compact Left Sidebar) ── */
+        #checklist-panel {
+            position: fixed; top: 64px; left: 14px; z-index: 18;
+            width: 218px; border-radius: 15px; padding: 11px 13px;
+            transition: transform .3s ease, opacity .3s ease;
+        }
+        .cl-eyebrow {
+            font-size: 9.5px; font-weight: 700; letter-spacing: .12em;
+            text-transform: uppercase; color: var(--blue-glow); margin-bottom: 3px;
+        }
+        .cl-title {
+            font-family: 'Poppins', sans-serif; font-size: 13px; font-weight: 700;
+            margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;
+        }
+        .cl-list { list-style: none; display: flex; flex-direction: column; gap: 5px; }
+        .cl-item {
+            display: flex; align-items: center; gap: 8px;
+            font-size: 11.2px; color: rgba(255,255,255,0.62); transition: color .25s;
+        }
+        .cl-item.done { color: #fff; }
+        .cl-check {
+            width: 18px; height: 18px; flex: 0 0 18px; border-radius: 50%;
+            border: 1.5px solid rgba(255,255,255,0.25);
+            display: flex; align-items: center; justify-content: center;
+            font-size: 10px; transition: all .25s;
+        }
+        .cl-item.done .cl-check {
+            background: var(--green); border-color: var(--green); color: #05131f; font-weight: 800;
+            box-shadow: 0 0 12px rgba(16, 229, 155, 0.5);
+        }
+
+        /* ── SFERA Mini-Dashboard Drawer (Right) ── */
+        #dashboard-drawer {
+            position: fixed; top: 72px; right: 16px; z-index: 22;
+            width: 265px; border-radius: 18px; padding: 16px;
+            display: none; flex-direction: column; gap: 10px;
+            border-color: var(--border-blue);
+        }
+        #dashboard-drawer.open { display: flex; animation: fadeSlideIn .22s ease; }
+        @keyframes fadeSlideIn { from{opacity:0;transform:translateY(-8px)} to{opacity:1;transform:none} }
+
+        .dash-row {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 10px 12px; border-radius: 12px;
+            background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+            cursor: pointer; transition: all .2s;
+        }
+        .dash-row:hover { border-color: var(--border-blue); background: rgba(58,174,255,0.09); }
+        .dash-row span { font-size: 12.5px; font-weight: 600; color: rgba(255,255,255,0.88); }
+        .dash-badge {
+            font-size: 10.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+            background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.6);
+        }
+        .dash-badge.on { background: rgba(0,157,255,0.22); color: var(--blue-glow); border: 1px solid rgba(58,174,255,0.4); }
+        .dash-badge.gold { background: rgba(198,167,94,0.22); color: var(--gold); border: 1px solid rgba(198,167,94,0.45); }
+
+        /* ── Live Automation Toast (Bottom Right — Zero Overlap with HUD/Checklist) ── */
+        #toast-box {
+            position: fixed; bottom: max(74px, env(safe-area-inset-bottom)); right: 16px;
+            transform: translateY(14px);
+            z-index: 30; opacity: 0; pointer-events: none;
+            width: min(320px, calc(100vw - 32px)); padding: 12px 16px; border-radius: 16px;
+            border-color: rgba(58, 174, 255, 0.45);
+            background: linear-gradient(135deg, rgba(15, 31, 61, 0.94), rgba(7, 12, 24, 0.94));
+            transition: opacity .28s ease, transform .28s ease;
+        }
+        #toast-box.show { opacity: 1; transform: translateY(0); }
+        .toast-badge {
+            font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+            color: var(--blue-glow); margin-bottom: 2px;
+        }
+        .toast-title { font-family: 'Poppins', sans-serif; font-size: 14px; font-weight: 700; color: #fff; }
+        .toast-detail { font-size: 11.5px; color: rgba(255,255,255,0.72); margin-top: 2px; line-height: 1.4; }
+
+        /* ── Contextual Action Prompt (Bottom Center — Cleanly Above Controls Hint) ── */
+        #action-prompt {
+            position: fixed; bottom: max(72px, env(safe-area-inset-bottom)); left: 50%;
+            transform: translateX(-50%) translateY(16px); z-index: 25;
+            opacity: 0; pointer-events: none; transition: all .25s ease;
+        }
+        #action-prompt.visible { opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: auto; }
+
+        #action-btn {
+            display: inline-flex; align-items: center; gap: 11px;
+            padding: 13px 24px; border-radius: 999px; cursor: pointer;
+            border: 1.5px solid rgba(58, 174, 255, 0.65);
+            background: linear-gradient(135deg, #2EA7FF, #1C7DFF);
+            color: #fff; font-family: 'Poppins', sans-serif; font-size: 14px; font-weight: 700;
+            box-shadow: 0 12px 34px rgba(0, 157, 255, 0.48);
+            transition: transform .18s, box-shadow .18s;
+        }
+        #action-btn:hover { transform: scale(1.04); box-shadow: 0 14px 40px rgba(0, 157, 255, 0.65); }
+        #action-btn:active { transform: scale(0.98); }
+        .key-cap {
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 24px; height: 24px; border-radius: 6px;
+            background: rgba(7, 12, 24, 0.35); border: 1px solid rgba(255,255,255,0.35);
+            font-family: 'Inter', sans-serif; font-size: 12px; font-weight: 800;
+        }
+
+        /* ── Desktop Controls Hint & Mobile Virtual Joystick ── */
+        #desktop-hint {
+            position: fixed; bottom: 18px; left: 16px; z-index: 16;
+            padding: 9px 14px; border-radius: 12px; font-size: 11.5px; color: rgba(255,255,255,0.68);
+            display: flex; align-items: center; gap: 12px;
+        }
+        #desktop-hint b { color: #fff; font-weight: 600; }
+
+        #joy-zone {
+            position: fixed; bottom: max(26px, env(safe-area-inset-bottom)); left: 24px;
+            width: 118px; height: 118px; border-radius: 50%; z-index: 24;
+            background: rgba(12, 24, 46, 0.72); border: 1.5px solid rgba(58, 174, 255, 0.4);
+            display: none; align-items: center; justify-content: center;
+            touch-action: none;
+        }
+        #joy-knob {
+            width: 48px; height: 48px; border-radius: 50%;
+            background: linear-gradient(135deg, #3AAEFF, #0077CC);
+            border: 2px solid rgba(255,255,255,0.65);
+            box-shadow: 0 6px 20px rgba(0, 157, 255, 0.5);
+            pointer-events: none;
+        }
+
+        /* ── SMART DOOR UNLOCK MODAL ── */
+        #unlock-overlay {
+            position: fixed; inset: 0; z-index: 40;
+            background: rgba(7, 12, 24, 0.78); backdrop-filter: blur(8px);
+            display: none; align-items: center; justify-content: center; padding: 16px;
+        }
+        #unlock-overlay.open { display: flex; animation: fadeOverlay .22s ease; }
+        @keyframes fadeOverlay { from{opacity:0} to{opacity:1} }
+
+        #unlock-modal {
+            width: 100%; max-width: 470px; border-radius: 24px; padding: 26px 24px 24px;
+            background: linear-gradient(180deg, #0f1f3d 0%, #091121 100%);
+            border: 1px solid rgba(58, 174, 255, 0.3);
+            box-shadow: 0 36px 80px rgba(0, 0, 0, 0.7);
+            position: relative; max-height: 92dvh; overflow-y: auto;
+        }
+        .modal-close {
+            position: absolute; top: 16px; right: 16px; width: 32px; height: 32px;
+            border-radius: 50%; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+            color: rgba(255,255,255,0.7); font-size: 16px; cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .modal-close:hover { background: rgba(255,255,255,0.14); color: #fff; }
+
+        .modal-eyebrow {
+            font-size: 10.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
+            color: var(--blue-glow); margin-bottom: 4px;
+        }
+        .modal-title {
+            font-family: 'Poppins', sans-serif; font-size: 20px; font-weight: 800; color: #fff;
+            margin-bottom: 4px;
+        }
+        .modal-sub { font-size: 13px; color: rgba(255,255,255,0.58); margin-bottom: 18px; }
+
+        /* 4 Method Selector Tabs */
+        .method-tabs {
+            display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin-bottom: 18px;
+        }
+        .method-tab {
+            display: flex; flex-direction: column; align-items: center; gap: 5px;
+            padding: 10px 6px; border-radius: 14px; cursor: pointer;
+            background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.09);
+            color: rgba(255,255,255,0.68); font-size: 11px; font-weight: 600;
+            transition: all .2s;
+        }
+        .method-tab svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+        .method-tab:hover { border-color: var(--border-blue); color: #fff; }
+        .method-tab.active {
+            background: rgba(0, 157, 255, 0.16); border-color: var(--blue-glow); color: #fff;
+            box-shadow: 0 6px 20px rgba(0, 157, 255, 0.22);
+        }
+
+        .method-pane {
+            display: none; flex-direction: column; align-items: center; text-align: center;
+            padding: 16px 14px; border-radius: 18px;
+            background: rgba(7, 12, 24, 0.55); border: 1px solid rgba(255,255,255,0.08);
+            min-height: 225px; justify-content: center;
+        }
+        .method-pane.active { display: flex; }
+
+        /* Fingerprint Scanner Widget */
+        .fp-btn {
+            width: 98px; height: 98px; border-radius: 50%; cursor: pointer;
+            background: radial-gradient(circle, rgba(0,157,255,0.22) 0%, rgba(0,157,255,0.04) 70%);
+            border: 2px solid rgba(58, 174, 255, 0.55);
+            display: flex; align-items: center; justify-content: center;
+            position: relative; overflow: hidden; margin-bottom: 14px;
+            transition: transform .2s, box-shadow .2s;
+        }
+        .fp-btn:hover { transform: scale(1.05); box-shadow: 0 0 32px rgba(0, 157, 255, 0.45); }
+        .fp-btn svg { width: 48px; height: 48px; stroke: var(--blue-glow); fill: none; stroke-width: 1.7; }
+        .fp-scan-line {
+            position: absolute; left: 0; right: 0; height: 3px; background: var(--blue-glow);
+            box-shadow: 0 0 14px var(--blue-glow); top: -10%; opacity: 0;
+        }
+        .fp-btn.scanning .fp-scan-line { opacity: 1; animation: scanSweep 0.85s ease-in-out forwards; }
+        .fp-btn.scanning { border-color: var(--green); box-shadow: 0 0 34px rgba(16, 229, 155, 0.55); }
+        @keyframes scanSweep { 0%{top:8%} 50%{top:88%} 100%{top:12%} }
+
+        /* Smartphone NFC Widget */
+        .phone-card {
+            width: 176px; padding: 16px 14px; border-radius: 22px; cursor: pointer;
+            background: linear-gradient(160deg, #13284f, #091326);
+            border: 2px solid rgba(58, 174, 255, 0.5); margin-bottom: 14px;
+            box-shadow: 0 14px 34px rgba(0, 157, 255, 0.25);
+            transition: transform .2s, border-color .2s;
+        }
+        .phone-card:hover { transform: translateY(-4px) scale(1.03); border-color: var(--blue-glow); }
+        .phone-card.tapping { border-color: var(--green); box-shadow: 0 0 36px rgba(16, 229, 155, 0.5); transform: scale(0.97); }
+        .phone-nfc-icon { font-size: 28px; margin-bottom: 6px; color: var(--blue-glow); }
+
+        /* PIN Keypad Widget */
+        .pin-display {
+            display: flex; gap: 10px; justify-content: center; margin-bottom: 10px;
+        }
+        .pin-dot {
+            width: 14px; height: 14px; border-radius: 50%;
+            border: 1.5px solid rgba(255,255,255,0.35); transition: all .15s;
+        }
+        .pin-dot.filled { background: var(--blue-glow); border-color: var(--blue-glow); box-shadow: 0 0 10px var(--blue-glow); }
+        .pin-dot.err { background: #ff5566; border-color: #ff5566; }
+        .pin-hint { font-size: 11.5px; color: var(--gold); margin-bottom: 12px; font-weight: 600; }
+        .keypad-grid { display: grid; grid-template-columns: repeat(3, 56px); gap: 8px; }
+        .kp-key {
+            height: 40px; border-radius: 10px; cursor: pointer;
+            background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+            color: #fff; font-family: 'Poppins', sans-serif; font-size: 15px; font-weight: 700;
+            transition: background .12s, transform .1s;
+        }
+        .kp-key:hover { background: rgba(58, 174, 255, 0.2); border-color: var(--border-blue); }
+        .kp-key:active { transform: scale(0.94); }
+
+        /* Classic Key Widget */
+        .key-circle {
+            width: 92px; height: 92px; border-radius: 50%; cursor: pointer;
+            background: radial-gradient(circle, rgba(198,167,94,0.22) 0%, rgba(198,167,94,0.04) 70%);
+            border: 2px solid rgba(198, 167, 94, 0.65);
+            display: flex; align-items: center; justify-content: center;
+            margin-bottom: 14px; transition: transform .45s cubic-bezier(.34,1.56,.64,1);
+        }
+        .key-circle:hover { box-shadow: 0 0 28px rgba(198, 167, 94, 0.45); }
+        .key-circle.turning { transform: rotate(90deg); border-color: var(--green); }
+        .key-circle svg { width: 42px; height: 42px; stroke: var(--gold); fill: none; stroke-width: 1.8; }
+
+        .pane-cta {
+            margin-top: 8px; padding: 10px 20px; border-radius: 10px; cursor: pointer; border: none;
+            background: linear-gradient(135deg, #2EA7FF, #1C7DFF); color: #fff;
+            font-family: 'Poppins', sans-serif; font-size: 13px; font-weight: 700;
+        }
+        .pane-note { font-size: 12px; color: rgba(255,255,255,0.58); max-width: 310px; line-height: 1.45; }
+
+        /* ── INTRO SPLASH SCREEN ── */
+        #intro-overlay {
+            position: fixed; inset: 0; z-index: 50;
+            background: radial-gradient(circle at 50% 35%, rgba(15, 31, 61, 0.92), rgba(7, 12, 24, 0.97));
+            backdrop-filter: blur(12px);
+            display: flex; align-items: center; justify-content: center; padding: 20px;
+            transition: opacity .45s ease;
+        }
+        #intro-overlay.hidden { opacity: 0; pointer-events: none; }
+        .intro-card {
+            max-width: 500px; width: 100%; border-radius: 26px; padding: 34px 30px; text-align: center;
+            background: linear-gradient(180deg, rgba(15, 31, 61, 0.92), rgba(10, 17, 32, 0.96));
+            border: 1px solid rgba(58, 174, 255, 0.28);
+            box-shadow: 0 36px 90px rgba(0,0,0,0.65);
+        }
+        .intro-brand {
+            display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+            margin: 0 auto 14px;
+        }
+        .intro-brand img { height: 34px; width: auto; filter: drop-shadow(0 0 12px rgba(0,157,255,0.5)); }
+        .intro-brand-text {
+            font-family: 'Poppins', sans-serif; font-size: 20px; font-weight: 800;
+            letter-spacing: .04em; color: #fff;
+        }
+        .intro-brand-text span { color: var(--blue-glow); font-weight: 600; font-size: 13px; letter-spacing: .14em; display: block; line-height: 1; margin-top: 2px; }
+        .intro-tag {
+            display: inline-block; padding: 4px 12px; border-radius: 999px;
+            background: rgba(0,157,255,0.14); border: 1px solid rgba(58,174,255,0.32);
+            color: var(--blue-glow); font-size: 10.5px; font-weight: 700;
+            letter-spacing: .12em; text-transform: uppercase; margin-bottom: 12px;
+        }
+        .intro-h1 {
+            font-family: 'Poppins', sans-serif; font-size: clamp(1.35rem, 3.8vw, 1.85rem);
+            font-weight: 800; line-height: 1.22; margin-bottom: 10px;
+        }
+        .intro-h1 span { color: var(--blue-glow); }
+        .intro-desc {
+            font-size: 13.5px; color: rgba(255,255,255,0.68); line-height: 1.6; margin-bottom: 22px;
+        }
+        .intro-grid {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 24px; text-align: left;
+        }
+        .intro-chip {
+            padding: 10px 12px; border-radius: 12px;
+            background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+            font-size: 11.5px; color: rgba(255,255,255,0.72);
+        }
+        .intro-chip strong { display: block; color: #fff; font-size: 12px; margin-bottom: 2px; }
+
+        #start-btn {
+            width: 100%; padding: 15px 26px; border-radius: 14px; border: none; cursor: pointer;
+            background: linear-gradient(135deg, #2EA7FF, #1C7DFF); color: #fff;
+            font-family: 'Poppins', sans-serif; font-size: 15.5px; font-weight: 700;
+            box-shadow: 0 10px 30px rgba(0, 157, 255, 0.45);
+            transition: transform .2s, box-shadow .2s;
+        }
+        #start-btn:hover { transform: translateY(-2px); box-shadow: 0 14px 38px rgba(0, 157, 255, 0.62); }
+
+        @media (max-width: 960px) {
+            #toast-box { bottom: 132px; top: auto; right: 14px; width: min(295px, calc(100vw - 28px)); }
+        }
+
+        /* ── Responsive Adjustments for Mobile / Touch ── */
+        @media (pointer: coarse), (max-width: 768px) {
+            #desktop-hint { display: none; }
+            #joy-zone { display: flex; }
+            #checklist-panel { top: auto; bottom: 162px; left: 14px; width: 205px; padding: 10px 12px; }
+            .cl-title { font-size: 12.5px; margin-bottom: 6px; }
+            .cl-item { font-size: 11px; }
+            .icon-btn .btn-label { display: none; }
+            .icon-btn { padding: 0 10px; }
+            .back-pill span { display: none; }
+            #action-prompt { bottom: max(32px, env(safe-area-inset-bottom)); left: auto; right: 16px; transform: translateY(20px); }
+            #action-prompt.visible { transform: translateY(0); }
+            #toast-box { top: 64px; bottom: auto; right: 12px; width: min(290px, calc(100vw - 24px)); }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-canvas-wrap"></div>
+
+    <!-- TOP HUD -->
+    <div id="hud-top">
+        <div class="hud-left">
+            <a href="index.html" class="back-pill glass" title="Torna al sito SFERA">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+                <img src="https://pub-a92582c773094eecb29c572fa1712b3d.r2.dev/logo_blue.png" alt="SFERA">
+                <span>SFERA</span>
+            </a>
+            <div class="room-pill glass">
+                <span class="room-dot"></span>
+                <span id="room-label">Esterno • Ingresso</span>
+            </div>
+            <div class="room-pill glass" id="fps-pill" style="font-size:11px;color:rgba(255,255,255,0.68);padding:6px 10px;">
+                <span id="fps-val">--</span>&nbsp;FPS
+            </div>
+        </div>
+
+        <div class="hud-actions">
+            <button id="btn-cam" class="icon-btn glass" title="Cambia visuale camera">
+                <svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                <span class="btn-label" id="cam-label">3ª Persona</span>
+            </button>
+            <button id="btn-dash" class="icon-btn glass" title="Pannello Controllo SFERA">
+                <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+                <span class="btn-label">Domotica</span>
+            </button>
+            <button id="btn-audio" class="icon-btn glass" title="Audio ON/OFF">
+                <svg id="ico-sound-on" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+                <svg id="ico-sound-off" viewBox="0 0 24 24" style="display:none"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+            </button>
+            <button id="btn-reset" class="icon-btn glass" title="Ricomincia Tour">
+                <svg viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- EXPERIENCE CHECKLIST -->
+    <aside id="checklist-panel" class="glass">
+        <div class="cl-eyebrow">SFERA SMART TOUR</div>
+        <div class="cl-title">
+            <span>Scenari da provare</span>
+            <span id="cl-count" style="color:var(--blue-glow);font-size:12px;">0/4</span>
+        </div>
+        <ul class="cl-list">
+            <li class="cl-item" data-step="door"><span class="cl-check">1</span>Sblocca la porta d'ingresso</li>
+            <li class="cl-item" data-step="entry"><span class="cl-check">2</span>Entra — luci ON &amp; porta si chiude</li>
+            <li class="cl-item" data-step="curtains"><span class="cl-check">3</span>Soggiorno — apri tapparelle</li>
+            <li class="cl-item" data-step="cinema"><span class="cl-check">4</span>Divano — attiva Scena Film</li>
+        </ul>
+    </aside>
+
+    <!-- SFERA MINI-DASHBOARD -->
+    <aside id="dashboard-drawer" class="glass">
+        <div class="cl-eyebrow">SFERA OS • CONTROLLO RAPIDO</div>
+        <div class="dash-row" id="dash-door">
+            <span>Porta d'ingresso</span>
+            <div class="dash-badge" id="badge-door">BLOCCATA</div>
+        </div>
+        <div class="dash-row" id="dash-lights">
+            <span>Luci Stanza</span>
+            <div class="dash-badge" id="badge-lights">TUTTE OFF</div>
+        </div>
+        <div class="dash-row" id="dash-curtains">
+            <span>Tapparelle &amp; Tende</span>
+            <div class="dash-badge" id="badge-curtains">CHIUSE</div>
+        </div>
+        <div class="dash-row" id="dash-cinema">
+            <span>Scena Film</span>
+            <div class="dash-badge" id="badge-cinema">OFF</div>
+        </div>
+    </aside>
+
+    <!-- LIVE AUTOMATION TOAST -->
+    <div id="toast-box" class="glass" role="status" aria-live="polite">
+        <div class="toast-badge" id="toast-badge">SFERA SMART</div>
+        <div class="toast-title" id="toast-title"></div>
+        <div class="toast-detail" id="toast-detail"></div>
+    </div>
+
+    <!-- CONTEXTUAL ACTION BUTTON -->
+    <div id="action-prompt">
+        <button id="action-btn">
+            <span class="key-cap">E</span>
+            <span id="action-label">Interagisci</span>
+        </button>
+    </div>
+
+    <!-- DESKTOP HINT -->
+    <div id="desktop-hint" class="glass">
+        <span><b>WASD / Frecce</b> Muovi</span>
+        <span><b>Shift</b> Corri</span>
+        <span><b>Trascina</b> Ruota camera</span>
+        <span><b>E</b> Interagisci</span>
+    </div>
+
+    <!-- MOBILE VIRTUAL JOYSTICK -->
+    <div id="joy-zone"><div id="joy-knob"></div></div>
+
+    <!-- SMART DOOR UNLOCK MODAL -->
+    <div id="unlock-overlay" role="dialog" aria-modal="true" aria-label="Sblocca porta smart">
+        <div id="unlock-modal">
+            <button class="modal-close" id="unlock-close" aria-label="Chiudi">✕</button>
+            <div class="modal-eyebrow">SFERA ACCESS CONTROL • LOCAL-FIRST</div>
+            <h2 class="modal-title">Come vuoi sbloccare casa?</h2>
+            <p class="modal-sub">Scegli il metodo che preferisci: tutti funzionano anche senza Internet.</p>
+
+            <div class="method-tabs">
+                <button class="method-tab active" data-tab="fingerprint">
+                    <svg viewBox="0 0 24 24"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg>
+                    Impronta
+                </button>
+                <button class="method-tab" data-tab="phone">
+                    <svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+                    Telefono
+                </button>
+                <button class="method-tab" data-tab="pin">
+                    <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1"/><circle cx="12" cy="8" r="1"/><circle cx="16" cy="8" r="1"/><circle cx="8" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="16" cy="12" r="1"/><circle cx="12" cy="16" r="1"/></svg>
+                    PIN
+                </button>
+                <button class="method-tab" data-tab="key">
+                    <svg viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M21 2l-9.6 9.6"/><path d="M15.5 7.5l3 3L22 7l-3-3"/></svg>
+                    Chiave
+                </button>
+            </div>
+
+            <!-- Pane 1: Impronta Digitale -->
+            <div class="method-pane active" id="pane-fingerprint">
+                <button class="fp-btn" id="btn-fp-scan" aria-label="Scansiona impronta digitale">
+                    <div class="fp-scan-line"></div>
+                    <svg viewBox="0 0 24 24"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg>
+                </button>
+                <div id="fp-status" style="font-weight:700;font-size:14px;margin-bottom:5px;">Tocca il sensore biometrico</div>
+                <p class="pane-note">Riconoscimento locale crittografato in meno di 0,4 secondi.</p>
+            </div>
+
+            <!-- Pane 2: Smartphone NFC / App -->
+            <div class="method-pane" id="pane-phone">
+                <div class="phone-card" id="btn-phone-tap">
+                    <div class="phone-nfc-icon">◉</div>
+                    <div style="font-family:'Poppins',sans-serif;font-weight:700;font-size:14px;">SFERA Smart Key</div>
+                    <div style="font-size:11px;color:var(--blue-glow);margin-top:2px;">NFC / Bluetooth Locale</div>
+                </div>
+                <div id="phone-status" style="font-weight:700;font-size:14px;margin-bottom:5px;">Tocca per avvicinare lo smartphone</div>
+                <p class="pane-note">Apri con Apple Wallet, Android NFC o app SFERA senza cloud.</p>
+            </div>
+
+            <!-- Pane 3: Tastierino PIN -->
+            <div class="method-pane" id="pane-pin">
+                <div class="pin-display" id="pin-dots">
+                    <span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span>
+                </div>
+                <div class="pin-hint" id="pin-hint">Codice demo: 1 2 3 4</div>
+                <div class="keypad-grid" id="keypad-grid">
+                    <button class="kp-key" data-k="1">1</button><button class="kp-key" data-k="2">2</button><button class="kp-key" data-k="3">3</button>
+                    <button class="kp-key" data-k="4">4</button><button class="kp-key" data-k="5">5</button><button class="kp-key" data-k="6">6</button>
+                    <button class="kp-key" data-k="7">7</button><button class="kp-key" data-k="8">8</button><button class="kp-key" data-k="9">9</button>
+                    <button class="kp-key" data-k="C" style="color:rgba(255,255,255,0.55);font-size:12px;">C</button>
+                    <button class="kp-key" data-k="0">0</button>
+                    <button class="kp-key" data-k="OK" style="background:rgba(0,157,255,0.28);border-color:var(--blue-glow);font-size:12px;">OK</button>
+                </div>
+            </div>
+
+            <!-- Pane 4: Chiave Tradizionale -->
+            <div class="method-pane" id="pane-key">
+                <button class="key-circle" id="btn-key-turn" aria-label="Gira la chiave tradizionale">
+                    <svg viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M21 2l-9.6 9.6"/><path d="M15.5 7.5l3 3L22 7l-3-3"/></svg>
+                </button>
+                <div id="key-status" style="font-weight:700;font-size:14px;margin-bottom:5px;">Clicca per girare la chiave fisica</div>
+                <p class="pane-note">Con SFERA anche la serratura tradizionale resta sempre funzionante al 100%.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- INTRO SPLASH -->
+    <div id="intro-overlay">
+        <div class="intro-card">
+            <div class="intro-brand">
+                <img src="https://pub-a92582c773094eecb29c572fa1712b3d.r2.dev/logo_blue.png" alt="SFERA Smart Systems">
+                <div class="intro-brand-text">SFERA <span>SMART SYSTEMS</span></div>
+            </div>
+            <br>
+            <div class="intro-tag">ESPERIENZA INTERATTIVA 3D</div>
+            <h1 class="intro-h1">Entra nella tua <span>Casa Smart</span></h1>
+            <p class="intro-desc">
+                Esplora l'appartamento in terza persona da PC o smartphone e scopri come la domotica SFERA reagisce automaticamente ai tuoi movimenti.
+            </p>
+            <div class="intro-grid">
+                <div class="intro-chip"><strong>Da Computer</strong>WASD / Frecce per camminare, trascina il mouse per ruotare la vista.</div>
+                <div class="intro-chip"><strong>Da Telefono</strong>Joystick a sinistra per muoverti, trascina a destra per guardarti intorno.</div>
+            </div>
+            <button id="start-btn">Inizia l'Esperienza 3D →</button>
+            <div id="boot-msg" style="margin-top:10px;font-size:12px;color:#ff8a96;display:none;"></div>
+        </div>
+    </div>
+
+    <script>
+        if (window.location.protocol === 'file:') {
+            var bm = document.getElementById('boot-msg');
+            if (bm) {
+                bm.style.display = 'block';
+                bm.textContent = 'Apri la pagina tramite server web locale (http://localhost:8090/casa-smart-3d.html) o online sul sito: i browser bloccano i moduli 3D se aperti direttamente come file.';
+            }
+        }
+    </script>
+
+    <script type="module">
+        import { initSferaGame } from './game/main.js?v=10';
+        import { sound } from './game/audio.js?v=10';
+
+        // ─── UI DOM REFERENCES ────────────────────────────────────────────────
+        const roomLabel = document.getElementById('room-label');
+        const toastBox = document.getElementById('toast-box');
+        const toastBadge = document.getElementById('toast-badge');
+        const toastTitle = document.getElementById('toast-title');
+        const toastDetail = document.getElementById('toast-detail');
+        const actionPrompt = document.getElementById('action-prompt');
+        const actionBtn = document.getElementById('action-btn');
+        const actionLabel = document.getElementById('action-label');
+        const unlockOverlay = document.getElementById('unlock-overlay');
+        const introOverlay = document.getElementById('intro-overlay');
+        const dashDrawer = document.getElementById('dashboard-drawer');
+
+        let toastTimer = null;
+        let gameApi = null;
+        let pinBuffer = '';
+
+        const ui = {
+            onReady() {
+                // Scene rendered and ready immediately!
+            },
+            setRoomLabel(name) {
+                roomLabel.textContent = name;
+            },
+            setFps(val) {
+                const el = document.getElementById('fps-val');
+                if (el) el.textContent = String(val);
+            },
+            showToast({ badge, title, detail }) {
+                toastBadge.textContent = badge;
+                toastTitle.textContent = title;
+                toastDetail.textContent = detail;
+                toastBox.classList.add('show');
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => toastBox.classList.remove('show'), 4400);
+            },
+            setActionPrompt(prompt) {
+                if (prompt) {
+                    actionLabel.textContent = prompt.label;
+                    actionPrompt.classList.add('visible');
+                } else {
+                    actionPrompt.classList.remove('visible');
+                }
+            },
+            openUnlockModal() {
+                pinBuffer = '';
+                renderPinDots();
+                unlockOverlay.classList.add('open');
+                sound.beep(520);
+            },
+            closeUnlockModal() {
+                unlockOverlay.classList.remove('open');
+            },
+            updateChecklist(completed) {
+                document.getElementById('cl-count').textContent = `${completed.size}/4`;
+                document.querySelectorAll('.cl-item').forEach((el, idx) => {
+                    const step = el.dataset.step;
+                    const done = completed.has(step);
+                    el.classList.toggle('done', done);
+                    el.querySelector('.cl-check').textContent = done ? '✓' : String(idx + 1);
+                });
+            },
+            updateDashboard(st) {
+                const bDoor = document.getElementById('badge-door');
+                if (st.doorOpen) {
+                    bDoor.textContent = 'APERTA';
+                    bDoor.className = 'dash-badge on';
+                } else if (st.doorUnlocked) {
+                    bDoor.textContent = 'CHIUSA • SICURA';
+                    bDoor.className = 'dash-badge gold';
+                } else {
+                    bDoor.textContent = 'BLOCCATA';
+                    bDoor.className = 'dash-badge';
+                }
+
+                const bLights = document.getElementById('badge-lights');
+                if (st.cinemaActive) {
+                    bLights.textContent = '12% FILM';
+                    bLights.className = 'dash-badge gold';
+                } else if (st.lightsActiveCount > 0) {
+                    bLights.textContent = st.lightsActiveCount + ' ON';
+                    bLights.className = 'dash-badge on';
+                } else {
+                    bLights.textContent = 'TUTTE OFF';
+                    bLights.className = 'dash-badge';
+                }
+
+                const bCurtains = document.getElementById('badge-curtains');
+                if (st.shuttersOpenCount > 0) {
+                    bCurtains.textContent = st.shuttersOpenCount + ' APERTE';
+                    bCurtains.className = 'dash-badge on';
+                } else {
+                    bCurtains.textContent = 'TUTTE CHIUSE';
+                    bCurtains.className = 'dash-badge';
+                }
+
+                const bCinema = document.getElementById('badge-cinema');
+                bCinema.textContent = st.cinemaActive ? 'ATTIVA' : 'OFF';
+                bCinema.className = 'dash-badge' + (st.cinemaActive ? ' gold' : '');
+            }
+        };
+
+        // Initialize 3D Engine safely
+        try {
+            gameApi = initSferaGame(ui);
+        } catch (err) {
+            console.error('SFERA 3D init error:', err);
+            const bm = document.getElementById('boot-msg');
+            if (bm) {
+                bm.style.display = 'block';
+                bm.textContent = 'Errore avvio motore 3D: ricarica la pagina con Ctrl+F5.';
+            }
+        }
+
+        // ─── INTRO BUTTON ─────────────────────────────────────────────────────
+        document.getElementById('start-btn').addEventListener('click', () => {
+            sound.init();
+            sound.beep(660);
+            introOverlay.classList.add('hidden');
+            if (gameApi) gameApi.focusCanvas();
+            setTimeout(() => {
+                ui.showToast({
+                    badge: 'INIZIA IL TOUR',
+                    title: 'Avvicinati alla porta di casa',
+                    detail: 'Usa WASD / Frecce o il joystick per camminare verso l\'ingresso'
+                });
+            }, 350);
+        });
+
+        // ─── HUD BUTTONS ──────────────────────────────────────────────────────
+        actionBtn.addEventListener('click', () => gameApi.triggerAction());
+
+        document.getElementById('btn-cam').addEventListener('click', () => {
+            const mode = gameApi.toggleCameraView();
+            document.getElementById('cam-label').textContent = mode === 'overview' ? 'Panoramica' : '3ª Persona';
+        });
+
+        document.getElementById('btn-dash').addEventListener('click', (e) => {
+            dashDrawer.classList.toggle('open');
+            e.currentTarget.classList.toggle('active', dashDrawer.classList.contains('open'));
+            sound.beep(600);
+        });
+
+        document.getElementById('btn-audio').addEventListener('click', () => {
+            const muted = gameApi.toggleAudio();
+            document.getElementById('ico-sound-on').style.display = muted ? 'none' : 'block';
+            document.getElementById('ico-sound-off').style.display = muted ? 'block' : 'none';
+        });
+
+        document.getElementById('btn-reset').addEventListener('click', () => {
+            gameApi.resetTour();
+        });
+
+        // Mini-dashboard quick controls
+        document.getElementById('dash-door').addEventListener('click', () => gameApi.unlockDoor('Dashboard SFERA'));
+        document.getElementById('dash-lights').addEventListener('click', () => gameApi.toggleLights());
+        document.getElementById('dash-curtains').addEventListener('click', () => gameApi.toggleCurtains());
+        document.getElementById('dash-cinema').addEventListener('click', () => gameApi.toggleCinema());
+
+        // ─── UNLOCK MODAL TABS & INTERACTIONS ─────────────────────────────────
+        document.getElementById('unlock-close').addEventListener('click', () => gameApi.closeUnlockModal());
+        unlockOverlay.addEventListener('click', (e) => {
+            if (e.target === unlockOverlay) gameApi.closeUnlockModal();
+        });
+
+        document.querySelectorAll('.method-tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                sound.beep(580);
+                document.querySelectorAll('.method-tab').forEach(t => t.classList.remove('active'));
+                document.querySelectorAll('.method-pane').forEach(p => p.classList.remove('active'));
+                tab.classList.add('active');
+                document.getElementById('pane-' + tab.dataset.tab).classList.add('active');
+            });
+        });
+
+        // 1) Impronta Digitale
+        const fpBtn = document.getElementById('btn-fp-scan');
+        const fpStatus = document.getElementById('fp-status');
+        fpBtn.addEventListener('click', () => {
+            if (fpBtn.classList.contains('scanning')) return;
+            fpBtn.classList.add('scanning');
+            fpStatus.textContent = 'Scansione impronta in corso...';
+            sound.beep(720);
+            setTimeout(() => sound.beep(880), 260);
+            setTimeout(() => {
+                fpStatus.textContent = 'Impronta riconosciuta ✓';
+                gameApi.unlockDoor('Impronta Digitale');
+                setTimeout(() => {
+                    fpBtn.classList.remove('scanning');
+                    fpStatus.textContent = 'Tocca il sensore biometrico';
+                }, 400);
+            }, 820);
+        });
+
+        // 2) Smartphone NFC
+        const phoneBtn = document.getElementById('btn-phone-tap');
+        const phoneStatus = document.getElementById('phone-status');
+        phoneBtn.addEventListener('click', () => {
+            if (phoneBtn.classList.contains('tapping')) return;
+            phoneBtn.classList.add('tapping');
+            phoneStatus.textContent = 'Connessione NFC sicura...';
+            sound.beep(820);
+            setTimeout(() => {
+                phoneStatus.textContent = 'Smartphone autorizzato ✓';
+                gameApi.unlockDoor('Smartphone NFC');
+                setTimeout(() => {
+                    phoneBtn.classList.remove('tapping');
+                    phoneStatus.textContent = 'Tocca per avvicinare lo smartphone';
+                }, 400);
+            }, 620);
+        });
+
+        // 3) Tastierino PIN (1234)
+        const pinDots = document.querySelectorAll('#pin-dots .pin-dot');
+        const pinHint = document.getElementById('pin-hint');
+        function renderPinDots(isErr = false) {
+            pinDots.forEach((d, i) => {
+                d.classList.toggle('filled', !isErr && i < pinBuffer.length);
+                d.classList.toggle('err', isErr);
+            });
+        }
+        function verifyPin() {
+            if (pinBuffer === '1234') {
+                pinHint.textContent = 'PIN corretto ✓';
+                pinHint.style.color = 'var(--green)';
+                gameApi.unlockDoor('Tastierino PIN');
+                setTimeout(() => {
+                    pinBuffer = '';
+                    pinHint.textContent = 'Codice demo: 1 2 3 4';
+                    pinHint.style.color = 'var(--gold)';
+                    renderPinDots();
+                }, 400);
+            } else {
+                sound.error();
+                pinHint.textContent = 'PIN errato — riprova con 1234';
+                pinHint.style.color = '#ff6b7b';
+                renderPinDots(true);
+                setTimeout(() => {
+                    pinBuffer = '';
+                    renderPinDots(false);
+                }, 650);
+            }
+        }
+        document.getElementById('keypad-grid').addEventListener('click', (e) => {
+            const btn = e.target.closest('.kp-key');
+            if (!btn) return;
+            const k = btn.dataset.k;
+            if (k === 'C') {
+                pinBuffer = '';
+                sound.beep(420);
+                renderPinDots();
+            } else if (k === 'OK') {
+                verifyPin();
+            } else if (pinBuffer.length < 4) {
+                pinBuffer += k;
+                sound.beep(540 + Number(k) * 28);
+                renderPinDots();
+                if (pinBuffer.length === 4) {
+                    setTimeout(verifyPin, 180);
+                }
+            }
+        });
+
+        // 4) Chiave Tradizionale
+        const keyBtn = document.getElementById('btn-key-turn');
+        const keyStatus = document.getElementById('key-status');
+        keyBtn.addEventListener('click', () => {
+            if (keyBtn.classList.contains('turning')) return;
+            keyBtn.classList.add('turning');
+            keyStatus.textContent = 'Rotazione cilindro meccanico...';
+            sound.beep(360);
+            setTimeout(() => sound.beep(440), 220);
+            setTimeout(() => {
+                keyStatus.textContent = 'Serratura sbloccata ✓';
+                gameApi.unlockDoor('Chiave Tradizionale');
+                setTimeout(() => {
+                    keyBtn.classList.remove('turning');
+                    keyStatus.textContent = 'Clicca per girare la chiave fisica';
+                }, 450);
+            }, 640);
+        });
+    </script>
+    <script src="snow.js?v=1" defer></script>
+</body>
+</html>
