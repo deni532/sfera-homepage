@@ -47,7 +47,7 @@
     <!-- Preload hero video -->
     
     <link rel="preload" as="image" href="https://pub-a92582c773094eecb29c572fa1712b3d.r2.dev/prottezione_assoluta.webp" type="image/webp" fetchpriority="high">
-    <link rel="stylesheet" href="style.css?v=230">
+    <link rel="stylesheet" href="style.css?v=232">
     <!-- Schema.org LocalBusiness structured data -->
     <script type="application/ld+json">
     {
@@ -1395,7 +1395,7 @@
         </div>
     </div>
 
-    <script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script><script src="script.js?v=226" defer></script>
+    <script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script><script src="script.js?v=234" defer></script>
 
     <!-- ── Navigation dots ── -->
     
@@ -1415,9 +1415,13 @@
   var canvas = document.getElementById('hero-canvas');
   if (!canvas) return;
   var ctx = canvas.getContext('2d');
-  var W, H, particles, animId;
-  var COUNT = 140;
-  var MAX_DIST = 190;
+  var heroSec = document.getElementById('hero-section') || canvas.parentElement;
+  var heroVid = heroSec ? heroSec.querySelector('video') : null;
+  var W, H, particles, animId = null, running = true, lastDraw = 0;
+  var isMobile = (window.innerWidth || 1280) < 768;
+  var COUNT = isMobile ? 28 : 60;
+  var MAX_DIST = isMobile ? 130 : 175;
+  var MAX_DIST_SQ = MAX_DIST * MAX_DIST;
 
   function resize() {
     var rect = canvas.parentElement.getBoundingClientRect();
@@ -1429,8 +1433,8 @@
     return {
       x: Math.random() * W,
       y: Math.random() * H,
-      vx: (Math.random() - 0.5) * 0.35,
-      vy: (Math.random() - 0.5) * 0.35,
+      vx: (Math.random() - 0.5) * 0.45,
+      vy: (Math.random() - 0.5) * 0.45,
       r: Math.random() * 2.2 + 1.2,
       phase: Math.random() * Math.PI * 2,
       type: Math.random() < 0.25 ? 'sq' : 'dot'
@@ -1443,9 +1447,14 @@
     for (var i = 0; i < COUNT; i++) particles.push(mkParticle());
   }
 
-  function draw() {
+  function draw(ts) {
+    if (!running || document.hidden) { animId = null; return; }
+    animId = requestAnimationFrame(draw);
+    if (ts - lastDraw < 32) return; // ~30fps cap for smooth low-CPU background
+    lastDraw = ts;
+
     ctx.clearRect(0, 0, W, H);
-    var t = Date.now() * 0.001;
+    var t = ts * 0.001;
 
     for (var i = 0; i < COUNT; i++) {
       var p = particles[i];
@@ -1458,7 +1467,7 @@
       var pulse = 0.5 + 0.5 * Math.sin(t * 1.1 + p.phase);
       var alpha = 0.35 + pulse * 0.45;
 
-      ctx.fillStyle = 'rgba(58,174,255,' + alpha + ')';
+      ctx.fillStyle = 'rgba(58,174,255,' + alpha.toFixed(2) + ')';
       if (p.type === 'sq') {
         var s = p.r * 1.8;
         ctx.fillRect(p.x - s, p.y - s, s * 2, s * 2);
@@ -1471,30 +1480,62 @@
       for (var j = i + 1; j < COUNT; j++) {
         var q = particles[j];
         var dx = p.x - q.x, dy = p.y - q.y;
-        var d = Math.sqrt(dx * dx + dy * dy);
-        if (d < MAX_DIST) {
+        var dSq = dx * dx + dy * dy;
+        if (dSq < MAX_DIST_SQ) {
+          var d = Math.sqrt(dSq);
           var lineAlpha = 0.28 * (1 - d / MAX_DIST);
           ctx.beginPath();
           ctx.moveTo(p.x, p.y);
           if (d < 55 && p.type === 'sq') {
-            /* right-angle routing: go horizontal then vertical */
             ctx.lineTo(q.x, p.y);
             ctx.lineTo(q.x, q.y);
           } else {
             ctx.lineTo(q.x, q.y);
           }
-          ctx.strokeStyle = 'rgba(58,174,255,' + lineAlpha + ')';
+          ctx.strokeStyle = 'rgba(58,174,255,' + lineAlpha.toFixed(2) + ')';
           ctx.lineWidth = 0.65;
           ctx.stroke();
         }
       }
     }
-    animId = requestAnimationFrame(draw);
   }
 
-  window.addEventListener('resize', function() { resize(); });
+  function start() {
+    if (!animId && running && !document.hidden) {
+      lastDraw = 0;
+      animId = requestAnimationFrame(draw);
+    }
+  }
+
+  if ('IntersectionObserver' in window && heroSec) {
+    var obs = new IntersectionObserver(function(entries) {
+      running = entries[0].isIntersecting;
+      if (running) {
+        start();
+        if (heroVid && heroVid.paused) { try { heroVid.play().catch(function(){}); } catch(e){} }
+      } else {
+        if (animId) { cancelAnimationFrame(animId); animId = null; }
+        if (heroVid && !heroVid.paused) { try { heroVid.pause(); } catch(e){} }
+      }
+    }, { threshold: 0.02 });
+    obs.observe(heroSec);
+  }
+
+  document.addEventListener('visibilitychange', function() {
+    if (document.hidden) {
+      if (animId) { cancelAnimationFrame(animId); animId = null; }
+    } else if (running) {
+      start();
+    }
+  });
+
+  var resizeT;
+  window.addEventListener('resize', function() {
+    clearTimeout(resizeT);
+    resizeT = setTimeout(resize, 150);
+  }, { passive: true });
   init();
-  draw();
+  start();
 })();
 </script>
 
@@ -1834,7 +1875,7 @@
         if (e.target === this) closeDeskLogin();
     });
     </script>
-    <script src="snow.js?v=2" defer></script>
+    <script src="snow.js?v=3" defer></script>
 </body>
 </html>
 

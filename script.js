@@ -44,11 +44,17 @@
             if (!bar) return;
             try { if (sessionStorage.getItem('sfera-sticky-closed')) { bar.classList.add('hidden'); return; } } catch(e){}
             var shown = false;
-            window.addEventListener('scroll', function(){
-                if (shown) return;
-                var pct = (window.scrollY || window.pageYOffset) / Math.max(1, document.body.scrollHeight - window.innerHeight);
-                if (pct > 0.35) { bar.classList.add('visible'); shown = true; }
-            }, { passive: true });
+            var stickyRaf = false;
+            function onStickyScroll(){
+                if (shown || stickyRaf) return;
+                stickyRaf = true;
+                window.requestAnimationFrame(function(){
+                    stickyRaf = false;
+                    var pct = (window.scrollY || window.pageYOffset) / Math.max(1, document.body.scrollHeight - window.innerHeight);
+                    if (pct > 0.35) { bar.classList.add('visible'); shown = true; window.removeEventListener('scroll', onStickyScroll); }
+                });
+            }
+            window.addEventListener('scroll', onStickyScroll, { passive: true });
             function updateCountdown() {
                 var cd = document.getElementById('sticky-countdown');
                 if (!cd) return;
@@ -1403,17 +1409,19 @@
 
         /* ── Cursor spotlight ── */
         var cursorGlow = document.getElementById('cursor-glow');
-        var _cgRaf=0;
-        document.addEventListener('mousemove', function(e) {
-            var cx=e.clientX,cy=e.clientY;
-            if(!_cgRaf) _cgRaf=requestAnimationFrame(function(){
-                _cgRaf=0;
-                cursorGlow.style.opacity='1';
-                cursorGlow.style.left=cx+'px';
-                cursorGlow.style.top=cy+'px';
-            });
-        },{passive:true});
-        document.addEventListener('mouseleave', function() { cursorGlow.style.opacity = '0'; });
+        if (cursorGlow && (!window.matchMedia || window.matchMedia('(pointer: fine)').matches)) {
+            var _cgRaf = 0, _cgX = -999, _cgY = -999;
+            document.addEventListener('mousemove', function(e) {
+                _cgX = e.clientX - 300;
+                _cgY = e.clientY - 300;
+                if (!_cgRaf) _cgRaf = requestAnimationFrame(function() {
+                    _cgRaf = 0;
+                    cursorGlow.style.opacity = '1';
+                    cursorGlow.style.transform = 'translate3d(' + _cgX + 'px,' + _cgY + 'px,0)';
+                });
+            }, { passive: true });
+            document.addEventListener('mouseleave', function() { cursorGlow.style.opacity = '0'; });
+        }
 
         /* ── FAQ accordion ── */
         function toggleFaq(btn) {
@@ -1692,23 +1700,36 @@
             };
         })();
 
-        /* ── Navigation dots — scroll-based, init after DOM ready ── */
+        /* ── Navigation dots — rAF-throttled scroll-based, init after DOM ready ── */
         document.addEventListener('DOMContentLoaded', function() {
             var sectionIds = ['hero-section','section-comparison','section-scenari','section-how','section-why','section-progetti','section-faq'];
+            var dots = Array.prototype.slice.call(document.querySelectorAll('.nav-dot'));
+            if (!dots.length) return;
+            var sectionEls = sectionIds.map(function(id) { return document.getElementById(id); });
+            var dotsRaf = false;
+            var lastActive = -1;
             function updateDots() {
-                var dots = document.querySelectorAll('.nav-dot');
-                if (!dots.length) return;
-                var scrollY = window.scrollY || window.pageYOffset;
-                var winH = window.innerHeight;
+                dotsRaf = false;
+                var threshold = window.innerHeight * 0.55;
                 var active = 0;
-                for (var i = 0; i < sectionIds.length; i++) {
-                    var el = document.getElementById(sectionIds[i]);
+                for (var i = 0; i < sectionEls.length; i++) {
+                    var el = sectionEls[i];
                     if (!el) continue;
-                    if (el.getBoundingClientRect().top <= winH * 0.55) active = i;
+                    if (el.getBoundingClientRect().top <= threshold) active = i;
                 }
-                dots.forEach(function(d, i) { d.classList.toggle('active', i === active); });
+                if (active !== lastActive) {
+                    lastActive = active;
+                    for (var j = 0; j < dots.length; j++) {
+                        dots[j].classList.toggle('active', j === active);
+                    }
+                }
             }
-            window.addEventListener('scroll', updateDots, { passive: true });
+            window.addEventListener('scroll', function() {
+                if (!dotsRaf) {
+                    dotsRaf = true;
+                    window.requestAnimationFrame(updateDots);
+                }
+            }, { passive: true });
             updateDots();
         });
 
@@ -1791,8 +1812,10 @@
 
         var autoTimer = null;
         var lastDragDx = 0;
+        var sc3dInView = true;
         function startAuto() {
             stopAuto();
+            if (!sc3dInView || document.hidden) return;
             autoTimer = setInterval(function() { next(); }, 3200);
         }
         function stopAuto() {
@@ -1925,7 +1948,21 @@
             window.addEventListener('resize', update);
 
             update();
-            startAuto();
+            if ('IntersectionObserver' in window) {
+                sc3dInView = false;
+                var sc3dObs = new IntersectionObserver(function(entries) {
+                    sc3dInView = entries[0].isIntersecting;
+                    if (sc3dInView) startAuto();
+                    else stopAuto();
+                }, { threshold: 0.05 });
+                sc3dObs.observe(stage);
+            } else {
+                startAuto();
+            }
+            document.addEventListener('visibilitychange', function() {
+                if (document.hidden) stopAuto();
+                else if (sc3dInView) startAuto();
+            });
         }
 
         if (document.readyState === 'loading') {

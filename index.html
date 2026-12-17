@@ -47,7 +47,7 @@
     <!-- Preload hero video -->
     
     <link rel="preload" as="image" href="https://pub-a92582c773094eecb29c572fa1712b3d.r2.dev/prottezione_assoluta.webp" type="image/webp" fetchpriority="high">
-    <link rel="stylesheet" href="style.css?v=231">
+    <link rel="stylesheet" href="style.css?v=232">
     <!-- Schema.org LocalBusiness structured data -->
     <script type="application/ld+json">
     {
@@ -1179,7 +1179,7 @@
     <!-- Sezione: Impianto esistente / integrazione -->
     <section id="section-integrazione" style="background:#070C18;padding:80px 0 90px;position:relative;overflow:hidden;">
         <style>
-            .integ-card{position:relative;max-width:1220px;margin:0 auto;padding:48px 52px;animation:integPulse 3.2s ease-in-out infinite;border-radius:24px;background:linear-gradient(135deg,rgba(58,174,255,0.12),rgba(255,255,255,0.03));border:1px solid rgba(58,174,255,0.28);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 20px 60px rgba(0,157,255,0.14);display:flex;align-items:center;gap:32px;overflow:hidden;transition:transform .3s,box-shadow .3s,border-color .3s;}
+            .integ-card{position:relative;max-width:1220px;margin:0 auto;padding:48px 52px;animation:integPulse 3.2s ease-in-out infinite;border-radius:24px;background:linear-gradient(135deg,rgba(58,174,255,0.12),rgba(255,255,255,0.03));border:1px solid rgba(58,174,255,0.28);box-shadow:0 20px 60px rgba(0,157,255,0.14);display:flex;align-items:center;gap:32px;overflow:hidden;transition:transform .3s,box-shadow .3s,border-color .3s;}
             .integ-card:hover{animation-play-state:paused;border-color:rgba(58,174,255,0.55);box-shadow:0 28px 80px rgba(0,157,255,0.24);}
             .integ-card::before{content:"";position:absolute;top:-80px;right:-80px;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,rgba(58,174,255,0.28),transparent 70%);pointer-events:none;}
             .integ-ico{flex:0 0 auto;width:68px;height:68px;border-radius:18px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#2EA7FF,#1C7DFF);box-shadow:0 8px 28px rgba(0,157,255,0.45);position:relative;z-index:1;}
@@ -1188,7 +1188,7 @@
             .integ-body h2{font-family:'Poppins',sans-serif;font-size:clamp(20px,3vw,30px);font-weight:800;color:#FFE766;line-height:1.25;margin:0 0 14px;background:linear-gradient(90deg,#FFF6B0,#FFE766,#FFD800,#F5FF3D,#E6FF00,#F5FF3D,#FFD800,#FFE766,#FFF6B0);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:integYellow 4s ease infinite;}
             @keyframes integYellow{0%{background-position:0% 50%;}50%{background-position:100% 50%;}100%{background-position:0% 50%;}}
             .integ-body p{font-family:'Inter',sans-serif;font-size:clamp(14px,1.5vw,16px);line-height:1.75;color:rgba(255,255,255,0.78);margin:0;}
-            @keyframes integPulse{0%,100%{transform:scale(1);box-shadow:0 20px 60px rgba(0,157,255,0.14);}50%{transform:scale(1.012);box-shadow:0 24px 80px rgba(0,157,255,0.32);}}
+            @keyframes integPulse{0%,100%{transform:scale(1);}50%{transform:scale(1.008);}}
             @media (prefers-reduced-motion:reduce){.integ-card{animation:none;}}
             @media (max-width:640px){.integ-card{flex-direction:column;align-items:flex-start;padding:30px 22px;gap:20px;}}
         </style>
@@ -1814,7 +1814,7 @@
         </div>
     </div>
 
-    <script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script><script src="script.js?v=229" defer></script>
+    <script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script><script src="script.js?v=234" defer></script>
 
     <!-- ── Navigation dots ── -->
     
@@ -1834,9 +1834,13 @@
   var canvas = document.getElementById('hero-canvas');
   if (!canvas) return;
   var ctx = canvas.getContext('2d');
-  var W, H, particles, animId;
-  var COUNT = 140;
-  var MAX_DIST = 190;
+  var heroSec = document.getElementById('hero-section') || canvas.parentElement;
+  var heroVid = heroSec ? heroSec.querySelector('video') : null;
+  var W, H, particles, animId = null, running = true, lastDraw = 0;
+  var isMobile = (window.innerWidth || 1280) < 768;
+  var COUNT = isMobile ? 28 : 60;
+  var MAX_DIST = isMobile ? 130 : 175;
+  var MAX_DIST_SQ = MAX_DIST * MAX_DIST;
 
   function resize() {
     var rect = canvas.parentElement.getBoundingClientRect();
@@ -1848,8 +1852,8 @@
     return {
       x: Math.random() * W,
       y: Math.random() * H,
-      vx: (Math.random() - 0.5) * 0.35,
-      vy: (Math.random() - 0.5) * 0.35,
+      vx: (Math.random() - 0.5) * 0.45,
+      vy: (Math.random() - 0.5) * 0.45,
       r: Math.random() * 2.2 + 1.2,
       phase: Math.random() * Math.PI * 2,
       type: Math.random() < 0.25 ? 'sq' : 'dot'
@@ -1862,9 +1866,14 @@
     for (var i = 0; i < COUNT; i++) particles.push(mkParticle());
   }
 
-  function draw() {
+  function draw(ts) {
+    if (!running || document.hidden) { animId = null; return; }
+    animId = requestAnimationFrame(draw);
+    if (ts - lastDraw < 32) return; // ~30fps cap for smooth low-CPU background
+    lastDraw = ts;
+
     ctx.clearRect(0, 0, W, H);
-    var t = Date.now() * 0.001;
+    var t = ts * 0.001;
 
     for (var i = 0; i < COUNT; i++) {
       var p = particles[i];
@@ -1877,7 +1886,7 @@
       var pulse = 0.5 + 0.5 * Math.sin(t * 1.1 + p.phase);
       var alpha = 0.35 + pulse * 0.45;
 
-      ctx.fillStyle = 'rgba(58,174,255,' + alpha + ')';
+      ctx.fillStyle = 'rgba(58,174,255,' + alpha.toFixed(2) + ')';
       if (p.type === 'sq') {
         var s = p.r * 1.8;
         ctx.fillRect(p.x - s, p.y - s, s * 2, s * 2);
@@ -1890,30 +1899,62 @@
       for (var j = i + 1; j < COUNT; j++) {
         var q = particles[j];
         var dx = p.x - q.x, dy = p.y - q.y;
-        var d = Math.sqrt(dx * dx + dy * dy);
-        if (d < MAX_DIST) {
+        var dSq = dx * dx + dy * dy;
+        if (dSq < MAX_DIST_SQ) {
+          var d = Math.sqrt(dSq);
           var lineAlpha = 0.28 * (1 - d / MAX_DIST);
           ctx.beginPath();
           ctx.moveTo(p.x, p.y);
           if (d < 55 && p.type === 'sq') {
-            /* right-angle routing: go horizontal then vertical */
             ctx.lineTo(q.x, p.y);
             ctx.lineTo(q.x, q.y);
           } else {
             ctx.lineTo(q.x, q.y);
           }
-          ctx.strokeStyle = 'rgba(58,174,255,' + lineAlpha + ')';
+          ctx.strokeStyle = 'rgba(58,174,255,' + lineAlpha.toFixed(2) + ')';
           ctx.lineWidth = 0.65;
           ctx.stroke();
         }
       }
     }
-    animId = requestAnimationFrame(draw);
   }
 
-  window.addEventListener('resize', function() { resize(); });
+  function start() {
+    if (!animId && running && !document.hidden) {
+      lastDraw = 0;
+      animId = requestAnimationFrame(draw);
+    }
+  }
+
+  if ('IntersectionObserver' in window && heroSec) {
+    var obs = new IntersectionObserver(function(entries) {
+      running = entries[0].isIntersecting;
+      if (running) {
+        start();
+        if (heroVid && heroVid.paused) { try { heroVid.play().catch(function(){}); } catch(e){} }
+      } else {
+        if (animId) { cancelAnimationFrame(animId); animId = null; }
+        if (heroVid && !heroVid.paused) { try { heroVid.pause(); } catch(e){} }
+      }
+    }, { threshold: 0.02 });
+    obs.observe(heroSec);
+  }
+
+  document.addEventListener('visibilitychange', function() {
+    if (document.hidden) {
+      if (animId) { cancelAnimationFrame(animId); animId = null; }
+    } else if (running) {
+      start();
+    }
+  });
+
+  var resizeT;
+  window.addEventListener('resize', function() {
+    clearTimeout(resizeT);
+    resizeT = setTimeout(resize, 150);
+  }, { passive: true });
   init();
-  draw();
+  start();
 })();
 </script>
 
@@ -2253,7 +2294,7 @@
         if (e.target === this) closeDeskLogin();
     });
     </script>
-    <script src="snow.js?v=2" defer></script>
+    <script src="snow.js?v=3" defer></script>
 </body>
 </html>
 
